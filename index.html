@@ -375,7 +375,7 @@ R.localClippingEnabled=true;R.toneMapping=T.CustomToneMapping;R.toneMappingExpos
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.3,120);
 let got=0;const L=new T.TextureLoader(),load=(n,srgb=true,rep)=>L.loadAsync(url(n)).then(t=>{if(srgb)t.colorSpace=T.SRGBColorSpace;if(rep){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(...rep);t.anisotropy=8}$('load').style.transform=`scaleX(${.2+.8*++got/8})`;return t});
 const[hall,env,light,shade,oakT,floorT,weave]=await Promise.all([load('hall.webp'),load('env.webp'),load('light.webp'),load('shadow.webp',false),load('oak.webp',true,[.5,2]),load('floor.webp',true,[.4167,.8333]),load('weave.webp',false,[14,14])]);
-hall.generateMipmaps=false;hall.minFilter=T.LinearFilter;light.channel=1;light.anisotropy=4;
+hall.generateMipmaps=true;hall.minFilter=T.LinearMipmapLinearFilter;hall.anisotropy=4;light.channel=1;light.anisotropy=4;
 env.mapping=T.EquirectangularReflectionMapping;{const g=new T.PMREMGenerator(R);scene.environment=g.fromEquirectangular(env).texture;g.dispose();env.dispose()}
 const ENV=24,GLOW=new T.Color(2.6,2.1,1.5);
 
@@ -416,20 +416,23 @@ for(const q of D.meta){const g=new T.BufferGeometry(),par=q.g==='lwall'?G.walls:
  g.setIndex(new T.BufferAttribute(new Uint16Array(bin,q.i,q.t),1));
  const m=new T.Mesh(g,MAT[q.m]);par.add(m);if(q.g==='lwall'){const c=m.clone();c.scale.x=-1;c.position.z=.0;rw.add(c)}}
 
-// ----- expo hall: the render is projected from the spot it was taken onto a plain room
+// ----- expo hall: smooth spherical dome with natural parallax (no box-corner kinks or edge smearing on drag)
 const[CX,CY,CZ,AZ,A0,A1,B0,B1]=D.cam,rad=Math.PI/180;
 const zu={res:{value:new T.Vector2(1,1)},b:{value:new T.Vector4(1,9,1,9)}};
 // Which part of the screen is hall (x), and how far it has turned into a drawing (y). Follows the section edges while scrolling.
 const ZONE=`uniform vec2 res;uniform vec4 b;vec3 zone(){float y=1.-gl_FragCoord.y/res.y,w=.01*sin(gl_FragCoord.x/res.x*5.);
  if(y<b.x+2./res.y){float q=clamp(1.-b.z,0.,1.),z=smoothstep(0.,.62,q)*1.3;return vec3(1.,(z-(b.x-y)+w*min(1.,q*8.))/.03,0.);}
  if(y>b.y-2./res.y){float q=clamp(b.w,0.,1.),z=1.05*(1.-smoothstep(.08,.85,q));return vec3(1.,((y-b.y)-z+w*step(.001,q))/.012-step(q,.001)*99.,1.);}return vec3(0.);}`;
-const room=new T.Mesh(new T.BoxGeometry(74,13,80).translate(-9,6.5,-14),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,depthTest:false,uniforms:{...zu,t:{value:hall},c:{value:new T.Vector3(CX,CY,CZ)}},
+const room=new T.Mesh(new T.SphereGeometry(68,64,40).translate(0,1.62,0),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,depthTest:false,uniforms:{...zu,t:{value:hall},c:{value:new T.Vector3(CX,CY,CZ)}},
  vertexShader:'varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
  fragmentShader:`uniform sampler2D t;uniform vec3 c;varying vec3 w;${ZONE}
  float g(vec2 u){return sqrt(dot(texture2D(t,u).rgb,vec3(.3,.59,.11)));}
  void main(){vec3 zn=zone();if(zn.x<.5)discard;vec3 d=normalize(w-c);float s=${Math.sin(AZ)},k=${Math.cos(AZ)};
- float lo=atan(d.x*k-d.z*s,-d.x*s-d.z*k),la=asin(d.y);vec2 u=clamp(vec2((lo-(${A0*rad}))/${(A1-A0)*rad},(la-(${B0*rad}))/${(B1-B0)*rad}),.001,.999);
- vec3 col=texture2D(t,u).rgb;float dr=clamp(zn.y,0.,1.);
+ float lo=atan(d.x*k-d.z*s,-d.x*s-d.z*k),la=asin(d.y);
+ vec2 rawU=vec2((lo-(${A0*rad}))/${(A1-A0)*rad},(la-(${B0*rad}))/${(B1-B0)*rad});
+ vec2 u=clamp(rawU,.001,.999);
+ float edge=smoothstep(0.,.035,rawU.x)*smoothstep(0.,.035,1.-rawU.x)*smoothstep(0.,.04,rawU.y)*smoothstep(0.,.04,1.-rawU.y);
+ vec3 col=mix(vec3(.007,.0065,.006),texture2D(t,u).rgb,edge);float dr=clamp(zn.y,0.,1.);
  if(dr>0.){vec2 p=vec2(${2.2/2400},${2.2/1647});float a=g(u+vec2(-p.x,-p.y)),e=g(u+vec2(p.x,p.y)),f=g(u+vec2(-p.x,p.y)),h=g(u+vec2(p.x,-p.y));
   float l=smoothstep(.09,.4,length(vec2(a-e,f-h)))*smoothstep(0.,.3,zn.z<.5?b.x-(1.-gl_FragCoord.y/res.y):(1.-gl_FragCoord.y/res.y)-b.y);vec3 paper=zn.z<.5?vec3(0.,.397,.745):vec3(.956,.847,0.),pen=zn.z<.5?vec3(1.):vec3(.012,.013,.015);
   col=mix(col,mix(paper,pen,l*.6),dr);col=mix(col,vec3(1.),(1.-smoothstep(0.,.5,abs(zn.y-.8)/3.))*step(.0,zn.y)*step(zn.y,3.)*.4);}

@@ -805,40 +805,41 @@ let t1=still||scrollY>innerHeight*.5?9:0,lively=false,acc=0,cnt=0;
 const cl=x=>Math.max(-.1,Math.min(1.1,x)),oc=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),4);
 function power(p){for(const n in MAT)if(MAT[n].isMeshStandardMaterial){MAT[n].lightMapIntensity=4*Math.PI*(.1+.9*p);if(n==='leaf')MAT[n].envMapIntensity=ENV*1.05*(.25+.75*p)}MAT.glow.color.copy(GLOW).multiplyScalar(.04+.96*p);MAT.screen.color.setScalar(.05+.95*p);EM.value=p}
 // Classic minimalist architectural light switch-on audio, always on, synced to flickerCurve (1.75s..3.0s)
-let actx=null,sfxStage=0,fxT=-1,warmG=null,warmO1=null,warmO2=null,warmLP=null,sfxMaster=null;
-function ensureAudio(){try{if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;actx=new AC();sfxMaster=actx.createGain();sfxMaster.gain.value=.9;sfxMaster.connect(actx.destination)}if(actx.state==='suspended')actx.resume().catch(()=>{});return actx}catch(e){return null}}
+let actx=null,sfxStage=0,fxT=-1,warmG=null,warmO1=null,warmO2=null,warmLP=null,sfxMaster=null,playedHeroSfx=false,unlockBusy=false;
+function ensureAudio(){try{if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;actx=new AC();const comp=actx.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=4;comp.attack.value=.003;comp.release.value=.12;sfxMaster=actx.createGain();sfxMaster.gain.value=1.0;sfxMaster.connect(comp);comp.connect(actx.destination)}if(actx.state==='suspended')actx.resume().catch(()=>{});return actx}catch(e){return null}}
 function playSoftTick(level,tone){if(!actx||actx.state!=='running'||!sfxMaster)return;const now=actx.currentTime;
- // soft precision relay / brass toggle click
- const body=actx.createOscillator(),bg=actx.createGain();body.type='sine';
- body.frequency.setValueAtTime(tone,now);body.frequency.exponentialRampToValueAtTime(tone*.36,now+.026);
- bg.gain.setValueAtTime(.0001,now);bg.gain.linearRampToValueAtTime(.11*level,now+.0022);bg.gain.exponentialRampToValueAtTime(.0001,now+.042);
- body.connect(bg);bg.connect(sfxMaster);body.start(now);body.stop(now+.05);
+ // audible precision mechanical switch click (tuned for laptop & phone speakers)
+ const body=actx.createOscillator(),bg=actx.createGain();body.type='triangle';
+ body.frequency.setValueAtTime(tone*1.4,now);body.frequency.exponentialRampToValueAtTime(tone*.42,now+.034);
+ bg.gain.setValueAtTime(.0001,now);bg.gain.linearRampToValueAtTime(.44*level,now+.0022);bg.gain.exponentialRampToValueAtTime(.0001,now+.055);
+ body.connect(bg);bg.connect(sfxMaster);body.start(now);body.stop(now+.065);
  // delicate high-register damped glass/filament ping
  const ping=actx.createOscillator(),pg=actx.createGain();ping.type='sine';
- ping.frequency.setValueAtTime(1680+tone*1.4,now);ping.frequency.exponentialRampToValueAtTime(980,now+.038);
- pg.gain.setValueAtTime(.0001,now);pg.gain.linearRampToValueAtTime(.026*level,now+.0018);pg.gain.exponentialRampToValueAtTime(.0001,now+.055);
- ping.connect(pg);pg.connect(sfxMaster);ping.start(now);ping.stop(now+.065)}
+ ping.frequency.setValueAtTime(1650+tone*1.8,now);ping.frequency.exponentialRampToValueAtTime(880,now+.052);
+ pg.gain.setValueAtTime(.0001,now);pg.gain.linearRampToValueAtTime(.14*level,now+.002);pg.gain.exponentialRampToValueAtTime(.0001,now+.085);
+ ping.connect(pg);pg.connect(sfxMaster);ping.start(now);ping.stop(now+.095)}
 function setWarm(level){if(!actx||actx.state!=='running'||!sfxMaster)return;const now=actx.currentTime;
  if(!warmG){warmG=actx.createGain();warmG.gain.setValueAtTime(.0001,now);
-  warmLP=actx.createBiquadFilter();warmLP.type='lowpass';warmLP.frequency.setValueAtTime(280,now);warmLP.Q.setValueAtTime(.6,now);
-  warmO1=actx.createOscillator();warmO1.type='sine';warmO1.frequency.setValueAtTime(110,now);
-  warmO2=actx.createOscillator();warmO2.type='sine';warmO2.frequency.setValueAtTime(220,now);
-  const g2=actx.createGain();g2.gain.setValueAtTime(.18,now);
+  warmLP=actx.createBiquadFilter();warmLP.type='lowpass';warmLP.frequency.setValueAtTime(320,now);warmLP.Q.setValueAtTime(.7,now);
+  warmO1=actx.createOscillator();warmO1.type='sine';warmO1.frequency.setValueAtTime(165,now);
+  warmO2=actx.createOscillator();warmO2.type='sine';warmO2.frequency.setValueAtTime(330,now);
+  const g2=actx.createGain();g2.gain.setValueAtTime(.32,now);
   warmO1.connect(warmLP);warmO2.connect(g2);g2.connect(warmLP);warmLP.connect(warmG);warmG.connect(sfxMaster);
   warmO1.start(now);warmO2.start(now)}
- warmLP.frequency.setTargetAtTime(220+level*1600,now,.045);
- warmG.gain.setTargetAtTime(Math.max(.0001,level),now,.038)}
+ warmLP.frequency.setTargetAtTime(280+level*1900,now,.045);
+ warmG.gain.setTargetAtTime(Math.max(.0001,level),now,.035)}
 function stopWarm(){if(warmG&&actx){try{warmG.gain.setTargetAtTime(.0001,actx.currentTime,.08)}catch(e){}}}
 function sfxStep(ft,p){if(ft<1.75){sfxStage=0;return}
  if(!actx||actx.state!=='running'){stopWarm();return}
- if(sfxStage<1&&ft>=1.75){sfxStage=1;playSoftTick(.72,220);setWarm(.018)}
- else if(sfxStage<2&&ft>=1.84){sfxStage=2;setWarm(.003)}
- else if(sfxStage<3&&ft>=1.93){sfxStage=3;playSoftTick(.95,270);setWarm(.028)}
- else if(sfxStage<4&&ft>=2.02){sfxStage=4;setWarm(.009)}
- else if(sfxStage<5&&ft>=2.10){sfxStage=5;playSoftTick(1.0,310)}
- if(ft>=2.10&&ft<3.1){const fade=ft<2.42?p:Math.max(0,1-(ft-2.42)/.68);setWarm(.034*fade*fade)}else if(ft>=3.1){stopWarm()}}
+ if(sfxStage<1&&ft>=1.75){sfxStage=1;playedHeroSfx=true;playSoftTick(.72,300);setWarm(.065)}
+ else if(sfxStage<2&&ft>=1.84){sfxStage=2;setWarm(.012)}
+ else if(sfxStage<3&&ft>=1.93){sfxStage=3;playedHeroSfx=true;playSoftTick(.92,360);setWarm(.095)}
+ else if(sfxStage<4&&ft>=2.02){sfxStage=4;setWarm(.028)}
+ else if(sfxStage<5&&ft>=2.10){sfxStage=5;playedHeroSfx=true;playSoftTick(1.0,420)}
+ if(ft>=2.10&&ft<3.1){const fade=ft<2.42?p:Math.max(0,1-(ft-2.42)/.68);setWarm(.11*fade*fade)}else if(ft>=3.1){stopWarm()}}
 function flickerCurve(ft){return ft<1.75?0:ft<1.84?.55:ft<1.93?.1:ft<2.02?.8:ft<2.1?.35:Math.min(1,.5+(ft-2.1)*1.2)}
-const unlockOnce=()=>{ensureAudio();if(actx&&actx.state==='running'){removeEventListener('pointerdown',unlockOnce,true);removeEventListener('keydown',unlockOnce,true);removeEventListener('touchstart',unlockOnce,true)}};
+const replayIfMissed=()=>{if(playedHeroSfx||at>=.8)return;if(t1>=1.72&&fxT<0){fxT=1.72;sfxStage=0;dirty=true}};
+const unlockOnce=()=>{if(unlockBusy)return;unlockBusy=true;ensureAudio();const done=()=>{unlockBusy=false;if(actx&&actx.state==='running'){removeEventListener('pointerdown',unlockOnce,true);removeEventListener('keydown',unlockOnce,true);removeEventListener('touchstart',unlockOnce,true);replayIfMissed()}};if(actx&&actx.state==='suspended')actx.resume().then(done).catch(()=>{unlockBusy=false});else done()};
 addEventListener('pointerdown',unlockOnce,true);addEventListener('keydown',unlockOnce,true);addEventListener('touchstart',unlockOnce,true);ensureAudio();
 let frameOn=false,fr=false,eb1=cl(b1),eb2=cl(b2);
 function draw(){const hallOn=b1>0||b2<1;zu.b.value.set(b1,b2,eb1,eb2);

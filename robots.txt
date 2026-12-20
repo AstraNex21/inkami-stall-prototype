@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://inkami-stall-prototype.vercel.app/sitemap.xml
